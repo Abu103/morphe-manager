@@ -109,6 +109,7 @@ class HomeChromeActions(
     val onOtherAppsClick: () -> Unit,
     val onOpenSources: () -> Unit,
     val onRefreshGreeting: (() -> Unit)?,
+    val onOpenPatchFinder: () -> Unit,
     val onHideMoreAppsCard: () -> Unit
 )
 
@@ -184,6 +185,7 @@ internal fun SectionsLayout(
             state = state,
             search = search,
             onOpenSources = chromeActions.onOpenSources,
+            onOpenPatchFinder = chromeActions.onOpenPatchFinder,
             onHideMoreAppsCard = chromeActions.onHideMoreAppsCard,
             footerBar = footerBar,
             insets = insets,
@@ -242,6 +244,7 @@ internal fun MainAppsSection(
     state: HomeAppsSectionState,
     search: SearchFieldState,
     onOpenSources: () -> Unit,
+    onOpenPatchFinder: () -> Unit,
     onHideMoreAppsCard: () -> Unit,
     footerBar: HomeFooterBarHost,
     // Room the page leaves for its header, the bar docked over the list's lower edge, such as a
@@ -851,7 +854,7 @@ internal fun MainAppsSection(
 
                                     moreAppsCard(
                                         visible = showMoreAppsCard,
-                                        onOpen = openCommunityPatches,
+                                        onOpen = onOpenPatchFinder,
                                         onHide = onHideMoreAppsCard,
                                         keyPrefix = "category_"
                                     )
@@ -890,7 +893,7 @@ internal fun MainAppsSection(
 
                                     moreAppsCard(
                                         visible = showMoreAppsCard,
-                                        onOpen = openCommunityPatches,
+                                        onOpen = onOpenPatchFinder,
                                         onHide = onHideMoreAppsCard
                                     )
 

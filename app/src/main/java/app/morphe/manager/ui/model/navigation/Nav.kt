@@ -24,6 +24,10 @@ interface ComplexParameter<T : Parcelable>
 @Serializable
 object HomeScreen
 
+/** The native patch finder, joined against the catalog bundled in the APK. */
+@Serializable
+data object PatchFinder
+
 /** A part of the settings as a page of its own, named by its [app.morphe.manager.ui.screen.settings.SettingsSubpage]. */
 @Serializable
 data class SettingsDetail(val subpage: String)

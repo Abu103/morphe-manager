@@ -77,15 +77,15 @@ private fun MoreAppsCard(
             onLongClickLabel = hideAction.label
         ) {
             AppCardContent(
-                displayName = stringResource(R.string.home_more_apps_title),
-                subtitle = AppCardLine(stringResource(R.string.sources_dialog_community))
+                displayName = stringResource(R.string.patch_finder_home_title),
+                subtitle = AppCardLine(stringResource(R.string.patch_finder_home_subtitle))
             ) {
                 GlassPlaceholderIcon(
                     gradientColors = placeholderColors,
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Icon(
-                        imageVector = MaterialSymbols.Rounded.Add,
+                        imageVector = MaterialSymbols.Rounded.Search,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp)
                     )

@@ -1753,4 +1753,19 @@ Do you still want to continue?"</string>
     <!-- Filters for the installed-app picker. Keep short enough for the filter menu. -->
     <string name="installed_patch_filter_has_patches">Has patches</string>
     <string name="installed_patch_filter_version_supported">Version supported</string>
+    <!-- Native patch finder: installed apps matched against the catalog bundled in the APK. -->
+    <string name="patch_finder_title">Patch finder</string>
+    <string name="patch_finder_count">%1$d apps · %2$d sources</string>
+    <string name="patch_finder_search">Search installed apps</string>
+    <string name="patch_finder_filter_all">All</string>
+    <string name="patch_finder_filter_multiple">Multiple sources</string>
+    <string name="patch_finder_empty">No installed app has patches on the site</string>
+    <string name="patch_finder_version">v%1$s</string>
+    <string name="patch_finder_sources">%1$d sources</string>
+    <string name="patch_finder_patches">%1$d patches</string>
+    <string name="patch_finder_add">Add</string>
+    <string name="patch_finder_added">Source added</string>
+    <string name="patch_finder_add_failed">Could not add that source</string>
+    <string name="patch_finder_home_title">Patch finder</string>
+    <string name="patch_finder_home_subtitle">Installed apps with community patches</string>
 </resources>
