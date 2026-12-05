@@ -18,7 +18,10 @@ import app.morphe.manager.domain.apk.SavedApkInfo
 import app.morphe.manager.domain.apk.apkSignatureCheckable
 import app.morphe.manager.domain.repository.OriginalApkRepository
 import app.morphe.manager.domain.repository.PatchBundleRepository
+import app.morphe.manager.domain.manager.PreferencesManager
 import app.morphe.manager.patcher.patch.ApkFormFactorResolver
+import app.morphe.manager.patcher.patch.InstalledAppAvailabilityResolver
+import app.morphe.manager.patcher.patch.InstalledAppPatchAvailability
 import app.morphe.manager.patcher.split.SplitApkInspector
 import app.morphe.manager.patcher.split.SplitApkPreparer
 import app.morphe.manager.ui.model.SelectedApp
@@ -29,6 +32,7 @@ import app.morphe.manager.util.PM
 import app.morphe.manager.util.copyApkInto
 import app.morphe.manager.util.isSystemApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -38,7 +42,9 @@ data class InstalledAppPickerItem(
     val label: String,
     val packageInfo: PackageInfo,
     val isSystemApp: Boolean,
-    val info: InstalledApkInfo
+    val info: InstalledApkInfo,
+    /** Whether the enabled sources, or the unreviewed catalog advisory, offer patches for it. */
+    val availability: InstalledAppPatchAvailability
 )
 
 /** Result of attempting to load a local APK file. */
@@ -80,7 +86,8 @@ class PatchFlowApks(
     private val appDataResolver: AppDataResolver,
     private val localApkSources: LocalApkSources,
     private val originalApkRepository: OriginalApkRepository,
-    private val patchBundleRepository: PatchBundleRepository
+    private val patchBundleRepository: PatchBundleRepository,
+    private val prefs: PreferencesManager
 ) {
     /**
      * Copies the file at [uri] into the run and reads it as an app. Supports both single APK and
@@ -166,16 +173,28 @@ class PatchFlowApks(
 
     /** The apps on the device that can be patched, by label, for the universal-patch picker. */
     suspend fun installedApps(): List<InstalledAppPickerItem> = withContext(Dispatchers.IO) {
+        val resolver = InstalledAppAvailabilityResolver()
+        val bundles = patchBundleRepository.bundleInfoFlow.first()
+        val experimentalUids = prefs.bundleExperimentalVersionsEnabled.getBlocking()
+            .map { it.toString() }.toSet()
         val candidates = pm.getInstalledPackages()
             .mapNotNull { pkgInfo ->
                 if (pkgInfo.packageName == app.packageName) return@mapNotNull null
                 val info = InstalledApkInfo.of(pkgInfo, pm) ?: return@mapNotNull null
+                val availability = resolver.resolve(
+                    bundles = bundles,
+                    packageName = pkgInfo.packageName,
+                    version = info.version,
+                    versionCode = info.versionCode,
+                    experimentalEnabledUids = experimentalUids
+                )
                 InstalledAppPickerItem(
                     packageName = pkgInfo.packageName,
                     label = with(pm) { pkgInfo.label() },
                     packageInfo = pkgInfo,
                     isSystemApp = pkgInfo.applicationInfo?.isSystemApp == true,
-                    info = info
+                    info = info,
+                    availability = availability
                 )
             }
         // A patched build is no app to patch, it is the app's own install
