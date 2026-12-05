@@ -13,6 +13,7 @@ package app.morphe.manager.di
 import app.morphe.manager.data.platform.Filesystem
 import app.morphe.manager.data.platform.NetworkInfo
 import app.morphe.manager.domain.bundles.RemoteBundleServices
+import app.morphe.manager.domain.patchfinder.PatchFinderRepository
 import app.morphe.manager.domain.repository.*
 import app.morphe.manager.domain.worker.WorkerRepository
 import app.morphe.manager.network.api.ReleaseAPI
@@ -40,6 +41,7 @@ val repositoryModule = module {
     singleOf(::PeopleRepository)
     singleOf(::RemoteBundleServices)
     singleOf(::PatchBundleRepository)
+    singleOf(::PatchFinderRepository)
     singleOf(::WorkerRepository)
     singleOf(::InstalledAppRepository)
     singleOf(::OriginalApkRepository)

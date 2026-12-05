@@ -1753,19 +1753,46 @@ Do you still want to continue?"</string>
     <!-- Filters for the installed-app picker. Keep short enough for the filter menu. -->
     <string name="installed_patch_filter_has_patches">Has patches</string>
     <string name="installed_patch_filter_version_supported">Version supported</string>
-    <!-- Native patch finder: installed apps matched against the catalog bundled in the APK. -->
+    <!-- Native patch finder: installed apps matched against the community catalog from the site. -->
     <string name="patch_finder_title">Patch finder</string>
-    <string name="patch_finder_count">%1$d apps · %2$d sources</string>
     <string name="patch_finder_search">Search installed apps</string>
+    <string name="patch_finder_search_clear">Clear search</string>
     <string name="patch_finder_filter_all">All</string>
     <string name="patch_finder_filter_multiple">Multiple sources</string>
-    <string name="patch_finder_empty">No installed app has patches on the site</string>
+    <string name="patch_finder_sort">Sort apps</string>
+    <string name="patch_finder_sort_sources">Most sources</string>
+    <string name="patch_finder_sort_name">Name</string>
+    <string name="patch_finder_sort_updated">Recently updated</string>
+    <string name="patch_finder_empty">No installed app has patches yet</string>
+    <string name="patch_finder_empty_subtitle">The community catalog lists no source for the apps on this device.</string>
+    <string name="patch_finder_no_matches">No app matches that search</string>
+    <string name="patch_finder_no_matches_subtitle">Try another name, or clear the search to see every app with patches.</string>
+    <string name="patch_finder_clear_search">Clear search</string>
+    <string name="patch_finder_catalog_error">Could not load the patch catalog</string>
+    <string name="patch_finder_catalog_error_subtitle">Check your connection and try again. The finder needs the community catalog once to start.</string>
+    <string name="patch_finder_retry">Retry</string>
     <string name="patch_finder_version">v%1$s</string>
-    <string name="patch_finder_sources">%1$d sources</string>
-    <string name="patch_finder_patches">%1$d patches</string>
+    <string name="patch_finder_sources_title">Patch sources</string>
+    <string name="patch_finder_catalog_note">Community catalog · morphe-patches.software</string>
+    <string name="patch_finder_catalog_updated">Community catalog · Updated %1$s</string>
+    <string name="patch_finder_updated">Updated %1$s</string>
+    <string name="patch_finder_just_now">just now</string>
+    <string name="patch_finder_offline">Offline · showing saved data from %1$s</string>
+    <string name="patch_finder_offline_unknown">Offline · showing saved data</string>
+    <string name="patch_finder_refresh">Refresh patch data</string>
+    <string name="patch_finder_loading">Loading community patches…</string>
+    <string name="patch_finder_loading_hint">Fetching the latest sources and their patches.</string>
+    <string name="patch_finder_no_patch_names">This source does not publish its patch names.</string>
     <string name="patch_finder_add">Add</string>
-    <string name="patch_finder_added">Source added</string>
+    <string name="patch_finder_added">Added</string>
+    <string name="patch_finder_added_message">Patch source added</string>
     <string name="patch_finder_add_failed">Could not add that source</string>
     <string name="patch_finder_home_title">Patch finder</string>
     <string name="patch_finder_home_subtitle">Installed apps with community patches</string>
+    <string name="patch_finder_default">Default</string>
+    <string name="patch_finder_defaults_only">Defaults only</string>
+    <string name="patch_finder_search_patches">Search patches</string>
+    <string name="patch_finder_no_patch_matches">No patch matches</string>
+    <string name="patch_finder_no_patch_matches_subtitle">Try another name or category, or turn off Defaults only.</string>
+    <string name="patch_finder_clear_filters">Clear filters</string>
 </resources>
