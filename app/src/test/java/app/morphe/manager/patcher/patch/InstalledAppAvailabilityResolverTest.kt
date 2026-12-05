@@ -95,6 +95,19 @@ class InstalledAppAvailabilityResolverTest {
     }
 
     @Test
+    fun `a catalog listing outranks universal-only, which says nothing about the app`() {
+        val result = resolver.resolve(
+            bundle(patch("Universal", universal = true)),
+            youtube,
+            "21.35.448",
+            advisoryHasPatches = true
+        )
+        assertEquals(InstalledAppPatchStatus.UNREVIEWED, result.status)
+        assertTrue(result.advisoryOnly)
+        assertEquals(0, result.patchCount)
+    }
+
+    @Test
     fun `disabled sources and unknown packages offer nothing`() {
         assertEquals(
             InstalledAppPatchStatus.NONE,

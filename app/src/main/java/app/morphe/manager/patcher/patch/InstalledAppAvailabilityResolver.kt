@@ -42,17 +42,18 @@ data class InstalledAppPatchAvailability(
 /**
  * Answers "are there patches for this installed app?" from the bundles already on the device.
  *
- * Nothing leaves the device: this only reads the same [PatchBundleInfo.Global] metadata the home
- * screen and patch selection already use. Results are cheap to cache per bundle generation.
+ * Local bundle metadata is read from the device; the only network use is the catalog advisory.
  *
  * Resolution order:
- *  1. enabled bundles' [PatchBundleInfo.Global.forPackage] (primary)
+ *  1. an app-specific enabled bundle patch (supported, experimental, or other version) (primary)
  *  2. the remote catalog advisory (catalog.json, falling back to bundles.json), labelled
- *     unreviewed — consulted only when no local bundle names the app
- *  3. neither has anything → [NONE]
+ *     unreviewed — used when no app-specific local bundle names the app, including when only
+ *     universal patches apply
+ *  3. universal patches only, when the catalog has nothing
+ *  4. neither has anything → [NONE]
  *
  * When both the catalog and its fallback are unreachable, the advisory is treated as absent
- * rather than failing, so the app reads as whatever the local bundles say (usually [NONE]).
+ * rather than failing, so the app reads as whatever the local bundles say.
  */
 class InstalledAppAvailabilityResolver {
     fun resolve(
@@ -72,35 +73,34 @@ class InstalledAppAvailabilityResolver {
         val universal = scoped.filter { it.universal.isNotEmpty() }
         val sources = (compatible + universal).toSet()
 
+        // Universal patches apply to any package, so they say nothing about this app. Only an
+        // app-specific local patch counts as a local finding here.
         val localStatus = when {
             compatible.any { it.offersVersion(experimentalEnabledUids) } -> InstalledAppPatchStatus.SUPPORTED
             compatible.isNotEmpty() -> InstalledAppPatchStatus.EXPERIMENTAL
-            universal.isNotEmpty() -> InstalledAppPatchStatus.UNIVERSAL_ONLY
             scoped.any { it.incompatible.isNotEmpty() } -> InstalledAppPatchStatus.VERSION_MISMATCH
-            else -> InstalledAppPatchStatus.NONE
+            else -> null
         }
 
         // The catalog is advisory-only: it can add a patch lead where the local bundles have
-        // none, but it can never demote a local finding.
-        return when (localStatus) {
-            InstalledAppPatchStatus.NONE -> {
-                if (advisoryHasPatches) {
-                    InstalledAppPatchAvailability(
-                        status = InstalledAppPatchStatus.UNREVIEWED,
-                        patchCount = 0,
-                        sourceCount = 0,
-                        advisoryOnly = true
-                    )
-                } else {
-                    InstalledAppPatchAvailability(
-                        status = InstalledAppPatchStatus.NONE,
-                        patchCount = 0,
-                        sourceCount = 0
-                    )
-                }
-            }
-            else -> InstalledAppPatchAvailability(
-                status = localStatus,
+        // none, but it can never demote a local finding. It outranks universal-only, because a
+        // generic universal patch is not evidence the app is supported.
+        val status = localStatus ?: when {
+            advisoryHasPatches -> InstalledAppPatchStatus.UNREVIEWED
+            universal.isNotEmpty() -> InstalledAppPatchStatus.UNIVERSAL_ONLY
+            else -> InstalledAppPatchStatus.NONE
+        }
+
+        return if (status == InstalledAppPatchStatus.UNREVIEWED) {
+            InstalledAppPatchAvailability(
+                status = status,
+                patchCount = 0,
+                sourceCount = 0,
+                advisoryOnly = true
+            )
+        } else {
+            InstalledAppPatchAvailability(
+                status = status,
                 patchCount = sources.sumOf { it.compatible.size + it.universal.size },
                 sourceCount = sources.size
             )
