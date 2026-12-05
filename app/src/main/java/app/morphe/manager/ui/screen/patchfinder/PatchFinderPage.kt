@@ -123,8 +123,8 @@ fun PatchFinderPage(
         if (openSourceKey != null && selectedSource == null) openSourceKey = null
     }
 
-    BackHandler(enabled = selectedPackage != null && openSourceKey == null) {
-        selectedPackage = null
+    BackHandler(enabled = selectedPackage != null) {
+        if (openSourceKey != null) openSourceKey = null else selectedPackage = null
     }
 
     fun openApp(app: PatchFinderApp) {
@@ -1121,6 +1121,10 @@ private fun SourcePatchesSheet(
             }
         }
     }
+
+    // The sheet's own predictive-back handler swallows the key without dismissing it here, so
+    // close the sheet from the screen instead. Registered last, it is the handler back asks first.
+    BackHandler { onDismiss() }
 }
 
 @Composable
