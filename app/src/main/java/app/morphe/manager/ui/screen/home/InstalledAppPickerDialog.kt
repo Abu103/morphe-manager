@@ -174,7 +174,7 @@ fun DialogHostScope.InstalledAppPickerDialog(
     }
 }
 
-/** Chip showing whether an installed app has patches from the enabled sources. */
+/** Chip showing whether an installed app has patches, unreviewed when it rests on the catalog. */
 @Composable
 private fun PatchStatusBadge(status: InstalledAppPatchStatus) {
     val (text, color) = when (status) {
@@ -182,6 +182,7 @@ private fun PatchStatusBadge(status: InstalledAppPatchStatus) {
         InstalledAppPatchStatus.EXPERIMENTAL -> stringResource(R.string.installed_patch_status_experimental) to MaterialTheme.colorScheme.secondary
         InstalledAppPatchStatus.VERSION_MISMATCH -> stringResource(R.string.installed_patch_status_version_mismatch) to MaterialTheme.colorScheme.error
         InstalledAppPatchStatus.UNIVERSAL_ONLY -> stringResource(R.string.installed_patch_status_universal_only) to MaterialTheme.colorScheme.tertiary
+        InstalledAppPatchStatus.UNREVIEWED -> stringResource(R.string.installed_patch_status_unreviewed) to MaterialTheme.colorScheme.onSurfaceVariant
         InstalledAppPatchStatus.NONE -> stringResource(R.string.installed_patch_status_none) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(

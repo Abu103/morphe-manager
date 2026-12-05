@@ -9,6 +9,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The installed-app picker must not claim support the sources did not declare. */
 class InstalledAppAvailabilityResolverTest {
@@ -102,5 +104,42 @@ class InstalledAppAvailabilityResolverTest {
             InstalledAppPatchStatus.NONE,
             resolver.resolve(bundle(patch("Hide ads")), "com.example.other", "1.0").status
         )
+    }
+
+    @Test
+    fun `catalog advisory lifts an unknown app to unreviewed, labelled as advisory only`() {
+        val result = resolver.resolve(
+            bundle(patch("Hide ads", packageName = "com.example.nonexistent")),
+            youtube,
+            "21.35.448",
+            advisoryHasPatches = true
+        )
+        assertEquals(InstalledAppPatchStatus.UNREVIEWED, result.status)
+        assertTrue(result.advisoryOnly)
+        assertEquals(0, result.patchCount)
+    }
+
+    @Test
+    fun `unreachable catalog reads as absent, not as support`() {
+        val result = resolver.resolve(
+            bundle(patch("Hide ads", packageName = "com.example.nonexistent")),
+            youtube,
+            "21.35.448"
+        )
+        assertEquals(InstalledAppPatchStatus.NONE, result.status)
+        assertFalse(result.advisoryOnly)
+    }
+
+    @Test
+    fun `local support wins over the catalog advisory`() {
+        val result = resolver.resolve(
+            bundle(patch("Hide ads")),
+            youtube,
+            "21.35.448",
+            advisoryHasPatches = true
+        )
+        assertEquals(InstalledAppPatchStatus.SUPPORTED, result.status)
+        assertFalse(result.advisoryOnly)
+        assertEquals(1, result.patchCount)
     }
 }

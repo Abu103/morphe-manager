@@ -16,6 +16,7 @@ import app.morphe.manager.domain.apk.InstalledApkInfo
 import app.morphe.manager.domain.apk.LocalApkSources
 import app.morphe.manager.domain.apk.SavedApkInfo
 import app.morphe.manager.domain.apk.apkSignatureCheckable
+import app.morphe.manager.domain.repository.CatalogAdvisoryRepository
 import app.morphe.manager.domain.repository.OriginalApkRepository
 import app.morphe.manager.domain.repository.PatchBundleRepository
 import app.morphe.manager.domain.manager.PreferencesManager
@@ -87,6 +88,7 @@ class PatchFlowApks(
     private val localApkSources: LocalApkSources,
     private val originalApkRepository: OriginalApkRepository,
     private val patchBundleRepository: PatchBundleRepository,
+    private val catalogAdvisory: CatalogAdvisoryRepository,
     private val prefs: PreferencesManager
 ) {
     /**
@@ -177,6 +179,7 @@ class PatchFlowApks(
         val bundles = patchBundleRepository.bundleInfoFlow.first()
         val experimentalUids = prefs.bundleExperimentalVersionsEnabled.getBlocking()
             .map { it.toString() }.toSet()
+        val advisory = catalogAdvisory.advisoryPackages()
         val candidates = pm.getInstalledPackages()
             .mapNotNull { pkgInfo ->
                 if (pkgInfo.packageName == app.packageName) return@mapNotNull null
@@ -194,7 +197,8 @@ class PatchFlowApks(
                     packageName = pkgInfo.packageName,
                     version = version,
                     versionCode = pm.getVersionCode(pkgInfo),
-                    experimentalEnabledUids = experimentalUids
+                    experimentalEnabledUids = experimentalUids,
+                    advisoryHasPatches = pkgInfo.packageName in advisory.packages
                 )
                 InstalledAppPickerItem(
                     packageName = pkgInfo.packageName,
