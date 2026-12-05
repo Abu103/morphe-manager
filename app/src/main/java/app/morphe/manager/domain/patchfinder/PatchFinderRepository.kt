@@ -16,12 +16,12 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.io.IOException
 
 /** The catalog as it sits on disk, with the request date and ETag that save the next download. */
 data class FinderCache(
@@ -35,6 +35,15 @@ sealed interface FinderRefresh {
     data class Updated(val cache: FinderCache) : FinderRefresh
     data class Unchanged(val cache: FinderCache) : FinderRefresh
 }
+
+/** Why a refresh failed, so the UI can tell a transport failure from a bad response. */
+enum class FinderRefreshFailure { OFFLINE, HTTP, DECODE, EMPTY_CATALOG, NO_CACHE }
+
+/** A refresh failure with its [failure] kind; [cause] carries the original error. */
+class FinderRefreshException(
+    val failure: FinderRefreshFailure,
+    cause: Throwable? = null
+) : Exception(cause)
 
 @Serializable
 internal data class FinderCacheMeta(
@@ -54,7 +63,7 @@ class PatchFinderRepository(
     private val http: HttpClient
 ) {
     private val directory = File(context.noBackupFilesDir, "patch_finder")
-    private val catalogFile = File(directory, "catalog.json")
+    private val catalogFile = File(directory, "catalog-v2.json")
     private val metaFile = File(directory, "catalog-meta.json")
 
     // Unknown site fields are dropped and defaults are omitted, so the cache is much smaller than
@@ -82,22 +91,38 @@ class PatchFinderRepository(
      */
     suspend fun refresh(previous: FinderCache?): FinderRefresh = withContext(Dispatchers.IO) {
         val etag = previous?.etag
-        val response: HttpResponse = http.get(CATALOG_URL) {
-            accept(ContentType.Application.Json)
-            etag?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.IfNoneMatch, it) }
+        val response: HttpResponse = try {
+            http.get(CATALOG_URL) {
+                accept(ContentType.Application.Json)
+                etag?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.IfNoneMatch, it) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            throw FinderRefreshException(FinderRefreshFailure.OFFLINE, e)
         }
 
         when {
             response.status == HttpStatusCode.NotModified -> {
                 val cached = previous
-                    ?: throw IOException("Catalog is unchanged but no cached copy exists")
+                    ?: throw FinderRefreshException(FinderRefreshFailure.NO_CACHE)
                 val fetchedAt = System.currentTimeMillis()
                 writeMeta(FinderCacheMeta(fetchedAt, etag))
                 FinderRefresh.Unchanged(cached.copy(fetchedAt = fetchedAt))
             }
 
             response.status.isSuccess() -> {
-                val catalog = response.body<FinderCatalogDto>().toCatalog()
+                val catalog = try {
+                    response.body<FinderCatalogDto>().toCatalog()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    throw FinderRefreshException(FinderRefreshFailure.DECODE, e)
+                }
+                // A valid-but-empty 200 must not replace a good cache with nothing.
+                if (catalog.bundles.isEmpty()) {
+                    throw FinderRefreshException(FinderRefreshFailure.EMPTY_CATALOG)
+                }
                 val fetchedAt = System.currentTimeMillis()
                 val responseEtag = response.headers[HttpHeaders.ETag] ?: etag
                 writeCatalog(catalog)
@@ -105,14 +130,14 @@ class PatchFinderRepository(
                 FinderRefresh.Updated(FinderCache(catalog, fetchedAt, responseEtag))
             }
 
-            else -> throw IOException("Catalog request failed with HTTP ${response.status.value}")
+            else -> throw FinderRefreshException(FinderRefreshFailure.HTTP)
         }
     }
 
     private fun writeCatalog(catalog: FinderCatalog) {
         directory.mkdirs()
         val text = cacheJson.encodeToString(FinderCatalog.serializer(), catalog)
-        val temporary = File(directory, "catalog.json.tmp")
+        val temporary = File(directory, "catalog-v2.json.tmp")
         temporary.writeText(text)
         if (!temporary.renameTo(catalogFile)) {
             catalogFile.writeText(text)

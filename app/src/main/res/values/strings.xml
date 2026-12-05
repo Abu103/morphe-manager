@@ -255,6 +255,7 @@
     <!-- Shown before leaving Morphe for the community patches website. The sources listed there are not reviewed by Morphe -->
     <string name="sources_dialog_community_notice_title">Third-party patch sources</string>
     <string name="sources_dialog_community_notice_message">"Community patch sources are made and maintained by their own authors. Morphe does not review or verify third-party patches, and is not responsible for their content or for what they do on your device"</string>
+    <string name="sources_dialog_community_notice_continue">Agree and continue</string>
     <string name="sources_update_success">Update successful</string>
     <string name="sources_update_unavailable">No update available</string>
     <string name="sources_download_fail">Failed to download sources: %s</string>
@@ -1795,4 +1796,11 @@ Do you still want to continue?"</string>
     <string name="patch_finder_no_patch_matches">No patch matches</string>
     <string name="patch_finder_no_patch_matches_subtitle">Try another name or category, or turn off Defaults only.</string>
     <string name="patch_finder_clear_filters">Clear filters</string>
+    <string name="patch_finder_add_confirm_title">Add this patch source?</string>
+    <string name="patch_finder_add_host">Host: %1$s</string>
+    <string name="patch_finder_add_no_url">This source has no repository URL to add</string>
+    <string name="patch_finder_refresh_failed">Couldn\'t refresh, showing saved data</string>
+    <string name="patch_finder_lists_version">Lists v%1$s</string>
+    <string name="patch_finder_lists_other_versions">Lists other versions</string>
+    <string name="patch_finder_version_unspecified">Version not specified</string>
 </resources>

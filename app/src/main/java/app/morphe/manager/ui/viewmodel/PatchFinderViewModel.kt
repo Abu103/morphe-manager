@@ -14,10 +14,13 @@ import app.morphe.manager.domain.manager.PatchFinderSortMode
 import app.morphe.manager.domain.manager.PreferencesManager
 import app.morphe.manager.domain.patchfinder.FinderCatalog
 import app.morphe.manager.domain.patchfinder.FinderRefresh
+import app.morphe.manager.domain.patchfinder.FinderRefreshException
+import app.morphe.manager.domain.patchfinder.FinderRefreshFailure
 import app.morphe.manager.domain.patchfinder.FinderSource
 import app.morphe.manager.domain.patchfinder.PatchFinderRepository
 import app.morphe.manager.domain.repository.PatchBundleRepository
 import app.morphe.manager.ui.screen.shared.UserMessages
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,10 +37,7 @@ data class PatchFinderApp(
     val version: String,
     val packageInfo: PackageInfo,
     val sources: List<FinderSource>
-) {
-    /** Only the patches built for this app, across all of its sources. */
-    val patchCount: Int get() = sources.sumOf { it.patches.size }
-}
+)
 
 /** What the patch finder shows, from the first fetch until the catalog is cached. */
 data class PatchFinderUiState(
@@ -47,14 +47,17 @@ data class PatchFinderUiState(
     val loadFailed: Boolean = false,
     /** A refresh failed but the catalog on screen came from the cache. */
     val stale: Boolean = false,
+    /** Why the last refresh failed, or null when it succeeded. */
+    val refreshFailure: FinderRefreshFailure? = null,
     val fetchedAt: Long = 0L,
     val apps: List<PatchFinderApp> = emptyList(),
     /** [FinderSource.key] of the sources the Manager already has. */
     val added: Set<String> = emptySet(),
+    /** The source waiting for the user to confirm adding it, or null when none is. */
+    val pendingAdd: FinderSource? = null,
     val sortMode: PatchFinderSortMode = PatchFinderSortMode.SOURCES
 ) {
     val totalSources: Int get() = apps.sumOf { it.sources.size }
-    val totalPatches: Int get() = apps.sumOf { it.patchCount }
 }
 
 /**
@@ -92,8 +95,25 @@ class PatchFinderViewModel(
         viewModelScope.launch { preferences.patchFinderSort.update(mode) }
     }
 
+    /** Asks the user to confirm [source] before it is added. */
+    fun requestAdd(source: FinderSource) {
+        _state.update { it.copy(pendingAdd = source) }
+    }
+
+    /** Adds the source the user confirmed, closing the confirmation. */
+    fun confirmAdd() {
+        val source = _state.value.pendingAdd ?: return
+        _state.update { it.copy(pendingAdd = null) }
+        addSource(source)
+    }
+
+    /** Dismisses the confirmation without adding anything. */
+    fun cancelAdd() {
+        _state.update { it.copy(pendingAdd = null) }
+    }
+
     /** Adds [source] to the Manager's patch sources, so the app can be patched from it right away. */
-    fun addSource(source: FinderSource) {
+    private fun addSource(source: FinderSource) {
         val url = source.sourceUrl()
         if (url == null) {
             messages.show(R.string.patch_finder_add_failed)
@@ -102,21 +122,30 @@ class PatchFinderViewModel(
         viewModelScope.launch {
             // The repository reports a duplicate or a block itself, so only a thrown failure needs
             // a message of ours; an empty result just means it already explained the refusal.
-            runCatching { patchBundleRepository.createRemotes(listOf(url)) }
-                .onSuccess { uids ->
-                    if (uids.isNotEmpty()) {
-                        _state.update { it.copy(added = it.added + source.key) }
-                        messages.show(R.string.patch_finder_added_message)
-                    }
+            try {
+                val uids = patchBundleRepository.createRemotes(listOf(url))
+                if (uids.isNotEmpty()) {
+                    _state.update { it.copy(added = it.added + source.key) }
+                    messages.show(R.string.patch_finder_added_message)
                 }
-                .onFailure { messages.show(R.string.patch_finder_add_failed) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                messages.show(R.string.patch_finder_add_failed)
+            }
         }
     }
 
     private fun load(force: Boolean = false) {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
-            val cached = runCatching { repository.loadCached() }.getOrNull()
+            val cached = try {
+                repository.loadCached()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
             if (cached != null) {
                 applyCatalog(cached.catalog)
                 _state.update {
@@ -131,33 +160,36 @@ class PatchFinderViewModel(
                 it.copy(loading = cached == null, refreshing = true, loadFailed = false)
             }
 
-            runCatching { repository.refresh(cached) }
-                .onSuccess { result ->
-                    val cache = when (result) {
-                        is FinderRefresh.Updated -> result.cache
-                        is FinderRefresh.Unchanged -> result.cache
-                    }
-                    applyCatalog(cache.catalog)
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            refreshing = false,
-                            loadFailed = false,
-                            stale = false,
-                            fetchedAt = cache.fetchedAt
-                        )
-                    }
+            try {
+                val result = repository.refresh(cached)
+                val cache = when (result) {
+                    is FinderRefresh.Updated -> result.cache
+                    is FinderRefresh.Unchanged -> result.cache
                 }
-                .onFailure {
-                    _state.update { state ->
-                        state.copy(
-                            loading = false,
-                            refreshing = false,
-                            loadFailed = cached == null,
-                            stale = cached != null
-                        )
-                    }
+                applyCatalog(cache.catalog)
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        refreshing = false,
+                        loadFailed = false,
+                        stale = false,
+                        refreshFailure = null,
+                        fetchedAt = cache.fetchedAt
+                    )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _state.update { state ->
+                    state.copy(
+                        loading = false,
+                        refreshing = false,
+                        loadFailed = cached == null,
+                        stale = cached != null,
+                        refreshFailure = (e as? FinderRefreshException)?.failure
+                    )
+                }
+            }
         }
     }
 

@@ -112,6 +112,35 @@ class PatchFinderCatalogTest {
         assertEquals("self hosted", source(name = "Self hosted").key)
     }
 
+    @Test
+    fun `compatibility rows keep each app's versions`() {
+        val catalog = Json { ignoreUnknownKeys = true }
+            .decodeFromString<FinderCatalogDto>(
+                """
+                {"bundles":[
+                  {"name":"V","repo":"o/r","source":"github","targetApps":["com.example.app"],
+                   "patches":[{"name":"P","compatibilityKey":0}]}
+                ],
+                "compatibilities":[[
+                  {"packageName":"com.example.app","targets":[{"version":"v1.0"},{"version":"2.0"}]},
+                  {"packageName":"com.other.app","versions":["3.0"]}
+                ]]}
+                """.trimIndent()
+            )
+            .toCatalog()
+
+        val row = catalog.compatibilities.single()
+        assertEquals(listOf("com.example.app", "com.other.app"), row.packageNames)
+        assertEquals(listOf("v1.0", "2.0"), row.versionsFor("com.example.app"))
+        assertEquals(listOf("3.0"), row.versionsFor("com.other.app"))
+        assertEquals(listOf("v1.0", "2.0"), catalog.sourcesFor("com.example.app").single().versions)
+    }
+
+    @Test
+    fun `a compatibility row without targets lists no versions`() {
+        assertTrue(catalog().compatibilities.first().versionsFor("com.instagram.android").isEmpty())
+    }
+
     private fun catalog() = Json { ignoreUnknownKeys = true }
         .decodeFromString<FinderCatalogDto>(CATALOG)
         .toCatalog()

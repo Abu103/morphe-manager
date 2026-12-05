@@ -5,6 +5,7 @@
 
 package app.morphe.manager.domain.patchfinder
 
+import app.morphe.manager.util.normalizeVersion
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -48,6 +49,8 @@ data class FinderCatalog(
         val appPatches = patches.filter { it.targets(packageName) }
         if (appPatches.isEmpty() && patches.isNotEmpty()) return null
 
+        val versions = appPatches.flatMap { it.versionsFor(packageName) }.distinct()
+
         return FinderSource(
             name = name.ifBlank { repo.ifBlank { "Unknown" } },
             author = author,
@@ -58,6 +61,7 @@ data class FinderCatalog(
             deepLink = deepLink,
             avatarUrl = avatarUrl.orEmpty(),
             patches = appPatches,
+            versions = versions,
             totalPatchCount = patchCount.takeIf { it > 0 } ?: patches.size
         )
     }
@@ -67,11 +71,18 @@ data class FinderCatalog(
      * Patches with neither, or with an index the table does not have, apply to every app of their
      * bundle.
      */
+    private fun FinderPatch.compatibilityRow(): FinderCompatibility? {
+        val index = compatibilityKeyIndex ?: return null
+        return compatibilities.getOrNull(index)
+    }
+
     private fun FinderPatch.targets(packageName: String): Boolean {
-        val index = compatibilityKeyIndex ?: return true
-        val compatibility = compatibilities.getOrNull(index) ?: return true
+        val compatibility = compatibilityRow() ?: return true
         return compatibility.packageNames.isEmpty() || packageName in compatibility.packageNames
     }
+
+    private fun FinderPatch.versionsFor(packageName: String): List<String> =
+        compatibilityRow()?.versionsFor(packageName).orEmpty()
 }
 
 private val SOURCE_ORDER = compareByDescending<FinderSource> { it.patches.size }
@@ -118,11 +129,17 @@ data class FinderPatch(
     val normalizedCategory: String? get() = category?.trim()?.takeIf { it.isNotEmpty() }
 }
 
-/** The apps a compatibility row covers; the site groups several into one row. */
+/** The apps a compatibility row covers, each with the app versions its `targets` list. */
 @Serializable
 data class FinderCompatibility(
-    val packageNames: List<String> = emptyList()
-)
+    val versionsByPackage: Map<String, List<String>> = emptyMap()
+) {
+    /** The apps the row covers, in the order the site lists them. */
+    val packageNames: List<String> get() = versionsByPackage.keys.toList()
+
+    /** The versions the row lists for [packageName], empty when it lists none. */
+    fun versionsFor(packageName: String): List<String> = versionsByPackage[packageName].orEmpty()
+}
 
 /**
  * The site's raw shape. A compatibility row is either one app or a nested list of app objects,
@@ -135,17 +152,49 @@ data class FinderCatalogDto(
 ) {
     fun toCatalog() = FinderCatalog(
         bundles = bundles,
-        compatibilities = compatibilities.map { FinderCompatibility(packageNames(it)) }
+        compatibilities = compatibilities.map { FinderCompatibility(versionsByPackage(it)) }
     )
 
-    private fun packageNames(element: JsonElement?): List<String> = when (element) {
-        null -> emptyList()
-        is JsonPrimitive -> listOfNotNull(element.contentOrNull?.takeIf { it.isNotBlank() })
-        is JsonObject ->
-            listOfNotNull((element["packageName"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() })
+    /** Flattens a row into package → versions, keeping the order the site lists the apps in. */
+    private fun versionsByPackage(element: JsonElement?): Map<String, List<String>> {
+        val merged = LinkedHashMap<String, MutableList<String>>()
+        collectVersions(element, merged)
+        return merged.mapValues { it.value.toList() }
+    }
 
-        is JsonArray -> element.flatMap { packageNames(it) }
-        else -> emptyList()
+    private fun collectVersions(
+        element: JsonElement?,
+        into: LinkedHashMap<String, MutableList<String>>
+    ) {
+        when (element) {
+            null -> Unit
+
+            is JsonPrimitive -> element.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+                ?.let { into.getOrPut(it) { mutableListOf() } }
+
+            is JsonObject -> {
+                val packageName = (element["packageName"] as? JsonPrimitive)
+                    ?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+                    ?: return
+                val lists = listOfNotNull(
+                    element["targets"] as? JsonArray,
+                    element["versions"] as? JsonArray
+                )
+                val versions = lists.firstOrNull { it.isNotEmpty() }
+                    ?.mapNotNull { entry ->
+                        (entry as? JsonObject)?.get("version")?.let { (it as? JsonPrimitive)?.contentOrNull }
+                            ?: (entry as? JsonPrimitive)?.contentOrNull
+                    }
+                    .orEmpty()
+                into.getOrPut(packageName) { mutableListOf() }.addAll(versions)
+            }
+
+            is JsonArray -> element.forEach { collectVersions(it, into) }
+
+            else -> Unit
+        }
     }
 }
 
@@ -163,6 +212,8 @@ data class FinderSource(
     val deepLink: String = "",
     val avatarUrl: String = "",
     val patches: List<FinderPatch> = emptyList(),
+    /** The app versions the source lists for the app it patches, empty when it lists none. */
+    val versions: List<String> = emptyList(),
     /** Every patch the source publishes, including those built for other apps. */
     val totalPatchCount: Int = 0
 ) {
@@ -199,4 +250,21 @@ data class FinderSource(
             .firstOrNull { it.substringBefore('=') == name }
             ?.substringAfter('=', "")
             ?.takeIf { it.isNotBlank() }
+}
+
+/** What a source's version list says about the installed app's version. */
+enum class FinderVersionMatch { LISTS_INSTALLED, LISTS_OTHER, UNSPECIFIED }
+
+/**
+ * Whether [versions] lists [installedVersion]. Only an exact normalized match counts, so a source
+ * with no versions is [FinderVersionMatch.UNSPECIFIED] and never claims support.
+ */
+fun finderVersionMatch(installedVersion: String, versions: List<String>): FinderVersionMatch {
+    if (versions.isEmpty()) return FinderVersionMatch.UNSPECIFIED
+    val installed = installedVersion.normalizeVersion()
+    return if (versions.any { it.normalizeVersion() == installed }) {
+        FinderVersionMatch.LISTS_INSTALLED
+    } else {
+        FinderVersionMatch.LISTS_OTHER
+    }
 }

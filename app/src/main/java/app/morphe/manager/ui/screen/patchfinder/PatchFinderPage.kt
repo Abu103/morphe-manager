@@ -46,10 +46,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.morphe.manager.R
 import app.morphe.manager.domain.manager.PatchFinderSortMode
+import app.morphe.manager.domain.manager.PreferencesManager
 import app.morphe.manager.domain.patchfinder.FinderPatch
+import app.morphe.manager.domain.patchfinder.FinderRefreshFailure
 import app.morphe.manager.domain.patchfinder.FinderSource
+import app.morphe.manager.domain.patchfinder.FinderVersionMatch
+import app.morphe.manager.domain.patchfinder.finderVersionMatch
 import app.morphe.manager.ui.screen.shared.AppIcon
 import app.morphe.manager.ui.screen.shared.CardAction
+import app.morphe.manager.ui.screen.shared.CommunityPatchesNoticeDialog
+import app.morphe.manager.ui.screen.shared.DialogHost
 import app.morphe.manager.ui.screen.shared.EmptyState
 import app.morphe.manager.ui.viewmodel.PatchFinderApp
 import app.morphe.manager.ui.viewmodel.PatchFinderViewModel
@@ -57,6 +63,7 @@ import app.morphe.manager.util.RemoteAvatar
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import java.util.Locale
 
 /** How many patch names a source previews before its button opens the full list. */
@@ -85,6 +92,8 @@ fun PatchFinderPage(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val refreshLabel = stringResource(R.string.patch_finder_refresh)
+    val prefs: PreferencesManager = koinInject()
+    val acknowledged by prefs.communityNoticeAcknowledged.getAsState()
 
     val apps = remember(state.apps, query, filter) {
         state.apps
@@ -151,12 +160,7 @@ fun PatchFinderPage(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = stringResource(R.string.patch_finder_version, selectedApp.version) +
-                                        " · " + pluralStringResource(
-                                        R.plurals.patch_count,
-                                        selectedApp.patchCount,
-                                        selectedApp.patchCount
-                                    ),
+                                    text = stringResource(R.string.patch_finder_version, selectedApp.version),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -276,6 +280,7 @@ fun PatchFinderPage(
                             loadFailed = state.loadFailed,
                             fetchedAt = state.fetchedAt,
                             stale = state.stale,
+                            refreshFailure = state.refreshFailure,
                             onRetry = viewModel::refresh,
                             onClearSearch = {
                                 query = ""
@@ -297,7 +302,8 @@ fun PatchFinderPage(
                                 added = state.added,
                                 fetchedAt = state.fetchedAt,
                                 stale = state.stale,
-                                onAdd = viewModel::addSource,
+                                refreshFailure = state.refreshFailure,
+                                onAdd = viewModel::requestAdd,
                                 onOpenSource = { source -> openSourceKey = source.key },
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -312,9 +318,29 @@ fun PatchFinderPage(
                 app = selectedApp,
                 source = selectedSource,
                 added = selectedSource.key in state.added,
-                onAdd = { viewModel.addSource(selectedSource) },
+                onAdd = { viewModel.requestAdd(selectedSource) },
                 onDismiss = { openSourceKey = null }
             )
+        }
+
+        val pendingAdd = state.pendingAdd
+        if (pendingAdd != null) {
+            if (acknowledged) {
+                DialogHost(visible = true) {
+                    AddCommunitySourceDialog(
+                        source = pendingAdd,
+                        onConfirm = viewModel::confirmAdd,
+                        onDismiss = viewModel::cancelAdd
+                    )
+                }
+            } else {
+                DialogHost(visible = true) {
+                    CommunityPatchesNoticeDialog(
+                        onDismiss = viewModel::cancelAdd,
+                        onAcknowledged = {}
+                    )
+                }
+            }
         }
     }
 }
@@ -330,6 +356,7 @@ private fun FinderList(
     loadFailed: Boolean,
     fetchedAt: Long,
     stale: Boolean,
+    refreshFailure: FinderRefreshFailure?,
     onRetry: () -> Unit,
     onClearSearch: () -> Unit,
     onOpenApp: (PatchFinderApp) -> Unit,
@@ -393,6 +420,7 @@ private fun FinderList(
             FinderFreshness(
                 fetchedAt = fetchedAt,
                 stale = stale,
+                refreshFailure = refreshFailure,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
         }
@@ -489,11 +517,14 @@ private fun LoadingState() {
 private fun FinderFreshness(
     fetchedAt: Long,
     stale: Boolean,
+    refreshFailure: FinderRefreshFailure?,
     modifier: Modifier = Modifier
 ) {
+    val offline = refreshFailure == null || refreshFailure == FinderRefreshFailure.OFFLINE
     val text = when {
-        stale && fetchedAt > 0 -> stringResource(R.string.patch_finder_offline, relativeTime(fetchedAt))
-        stale -> stringResource(R.string.patch_finder_offline_unknown)
+        stale && offline && fetchedAt > 0 -> stringResource(R.string.patch_finder_offline, relativeTime(fetchedAt))
+        stale && offline -> stringResource(R.string.patch_finder_offline_unknown)
+        stale -> stringResource(R.string.patch_finder_refresh_failed)
         fetchedAt > 0 -> stringResource(R.string.patch_finder_catalog_updated, relativeTime(fetchedAt))
         else -> stringResource(R.string.patch_finder_catalog_note)
     }
@@ -596,6 +627,7 @@ private fun FinderDetail(
     added: Set<String>,
     fetchedAt: Long,
     stale: Boolean,
+    refreshFailure: FinderRefreshFailure?,
     onAdd: (FinderSource) -> Unit,
     onOpenSource: (FinderSource) -> Unit,
     modifier: Modifier = Modifier
@@ -609,6 +641,7 @@ private fun FinderDetail(
             FinderFreshness(
                 fetchedAt = fetchedAt,
                 stale = stale,
+                refreshFailure = refreshFailure,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
             )
         }
@@ -641,6 +674,7 @@ private fun FinderDetail(
             SourceCard(
                 source = source,
                 appLabel = app.label,
+                appVersion = app.version,
                 added = source.key in added,
                 onAdd = { onAdd(source) },
                 onOpenPatches = { onOpenSource(source) },
@@ -654,6 +688,7 @@ private fun FinderDetail(
 private fun SourceCard(
     source: FinderSource,
     appLabel: String,
+    appVersion: String,
     added: Boolean,
     onAdd: () -> Unit,
     onOpenPatches: () -> Unit,
@@ -724,6 +759,8 @@ private fun SourceCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(2.dp))
+                    SourceVersionLabel(installedVersion = appVersion, versions = source.versions)
                 }
 
                 Spacer(Modifier.width(10.dp))
@@ -932,6 +969,8 @@ private fun SourcePatchesSheet(
                     ),
                     style = MaterialTheme.typography.titleSmall
                 )
+                Spacer(Modifier.height(2.dp))
+                SourceVersionLabel(installedVersion = app.version, versions = source.versions)
                 if (source.totalPatchCount > source.patches.size) {
                     Text(
                         text = pluralStringResource(
@@ -1217,6 +1256,20 @@ private fun SourceAvatar(
             RemoteAvatar(url = url, modifier = Modifier.fillMaxSize())
         }
     }
+}
+
+@Composable
+private fun SourceVersionLabel(installedVersion: String, versions: List<String>) {
+    val text = when (finderVersionMatch(installedVersion, versions)) {
+        FinderVersionMatch.LISTS_INSTALLED -> stringResource(R.string.patch_finder_lists_version, installedVersion)
+        FinderVersionMatch.LISTS_OTHER -> stringResource(R.string.patch_finder_lists_other_versions)
+        FinderVersionMatch.UNSPECIFIED -> stringResource(R.string.patch_finder_version_unspecified)
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 /** "Updated 2 min. ago", or a plain "updated just now" inside the first minute. */
