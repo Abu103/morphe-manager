@@ -255,6 +255,7 @@
     <!-- Shown before leaving Morphe for the community patches website. The sources listed there are not reviewed by Morphe -->
     <string name="sources_dialog_community_notice_title">Third-party patch sources</string>
     <string name="sources_dialog_community_notice_message">"Community patch sources are made and maintained by their own authors. Morphe does not review or verify third-party patches, and is not responsible for their content or for what they do on your device"</string>
+    <string name="sources_dialog_community_notice_continue">Agree and continue</string>
     <string name="sources_update_success">Update successful</string>
     <string name="sources_update_unavailable">No update available</string>
     <string name="sources_download_fail">Failed to download sources: %s</string>
@@ -1744,4 +1745,62 @@ Do you still want to continue?"</string>
     <string name="tour_prompt_confirm">Show me around</string>
     <string name="onboarding_restart_title">Feature tour</string>
     <string name="onboarding_restart_desc">A guided tour of key features</string>
+    <!-- Availability of patches for an app already installed on the device. -->
+    <string name="installed_patch_status_supported">Patches available</string>
+    <string name="installed_patch_status_experimental">Experimental patches</string>
+    <string name="installed_patch_status_version_mismatch">Different version needed</string>
+    <string name="installed_patch_status_universal_only">Universal patches only</string>
+    <string name="installed_patch_status_none">No patches</string>
+    <!-- Filters for the installed-app picker. Keep short enough for the filter menu. -->
+    <string name="installed_patch_filter_has_patches">Has patches</string>
+    <string name="installed_patch_filter_version_supported">Version supported</string>
+    <!-- Native patch finder: installed apps matched against the community catalog from the site. -->
+    <string name="patch_finder_title">Patch finder</string>
+    <string name="patch_finder_search">Search installed apps</string>
+    <string name="patch_finder_search_clear">Clear search</string>
+    <string name="patch_finder_filter_all">All</string>
+    <string name="patch_finder_filter_multiple">Multiple sources</string>
+    <string name="patch_finder_sort">Sort apps</string>
+    <string name="patch_finder_sort_sources">Most sources</string>
+    <string name="patch_finder_sort_name">Name</string>
+    <string name="patch_finder_sort_updated">Recently updated</string>
+    <string name="patch_finder_empty">No installed app has patches yet</string>
+    <string name="patch_finder_empty_subtitle">The community catalog lists no source for the apps on this device.</string>
+    <string name="patch_finder_no_matches">No app matches that search</string>
+    <string name="patch_finder_no_matches_subtitle">Try another name, or clear the search to see every app with patches.</string>
+    <string name="patch_finder_clear_search">Clear search</string>
+    <string name="patch_finder_catalog_error">Could not load the patch catalog</string>
+    <string name="patch_finder_catalog_error_subtitle">Check your connection and try again. The finder needs the community catalog once to start.</string>
+    <string name="patch_finder_retry">Retry</string>
+    <string name="patch_finder_version">v%1$s</string>
+    <string name="patch_finder_sources_title">Patch sources</string>
+    <string name="patch_finder_catalog_note">Community catalog · morphe-patches.software</string>
+    <string name="patch_finder_catalog_updated">Community catalog · Updated %1$s</string>
+    <string name="patch_finder_updated">Updated %1$s</string>
+    <string name="patch_finder_just_now">just now</string>
+    <string name="patch_finder_offline">Offline · showing saved data from %1$s</string>
+    <string name="patch_finder_offline_unknown">Offline · showing saved data</string>
+    <string name="patch_finder_refresh">Refresh patch data</string>
+    <string name="patch_finder_loading">Loading community patches…</string>
+    <string name="patch_finder_loading_hint">Fetching the latest sources and their patches.</string>
+    <string name="patch_finder_no_patch_names">This source does not publish its patch names.</string>
+    <string name="patch_finder_add">Add</string>
+    <string name="patch_finder_added">Added</string>
+    <string name="patch_finder_added_message">Patch source added</string>
+    <string name="patch_finder_add_failed">Could not add that source</string>
+    <string name="patch_finder_home_title">Patch finder</string>
+    <string name="patch_finder_home_subtitle">Installed apps with community patches</string>
+    <string name="patch_finder_default">Default</string>
+    <string name="patch_finder_defaults_only">Defaults only</string>
+    <string name="patch_finder_search_patches">Search patches</string>
+    <string name="patch_finder_no_patch_matches">No patch matches</string>
+    <string name="patch_finder_no_patch_matches_subtitle">Try another name or category, or turn off Defaults only.</string>
+    <string name="patch_finder_clear_filters">Clear filters</string>
+    <string name="patch_finder_add_confirm_title">Add this patch source?</string>
+    <string name="patch_finder_add_host">Host: %1$s</string>
+    <string name="patch_finder_add_no_url">This source has no repository URL to add</string>
+    <string name="patch_finder_refresh_failed">Couldn\'t refresh, showing saved data</string>
+    <string name="patch_finder_lists_version">Lists v%1$s</string>
+    <string name="patch_finder_lists_other_versions">Lists other versions</string>
+    <string name="patch_finder_version_unspecified">Version not specified</string>
 </resources>

@@ -53,6 +53,7 @@ import app.morphe.manager.ui.model.navigation.*
 import app.morphe.manager.ui.screen.BatchPatcherScreen
 import app.morphe.manager.ui.screen.HomeScreen
 import app.morphe.manager.ui.screen.PatcherScreen
+import app.morphe.manager.ui.screen.patchfinder.PatchFinderPage
 import app.morphe.manager.ui.screen.games.MiniGamesPage
 import app.morphe.manager.ui.screen.home.*
 import app.morphe.manager.ui.screen.settings.SettingsNavigation
@@ -611,12 +612,19 @@ private fun MorpheManager(vm: MainViewModel) {
                             navController.navigateComplex(BatchPatcher, BatchPatcher.ViewModelParams(targets))
                         }
                     },
+                    onOpenPatchFinder = {
+                        navController.navigate(PatchFinder) { launchSingleTop = true }
+                    },
                     homeViewModel = homeViewModel,
                     appInfoTriggerPackage = appInfoTriggerPackage,
                     onAppInfoTriggerHandled = {
                         entry.savedStateHandle["app_info_trigger_package"] = null
                     }
                 )
+            }
+
+            screen<PatchFinder> {
+                PatchFinderPage(onBack = { navController.popBackStack() })
             }
 
             screen<BatchPatcher> { entry ->

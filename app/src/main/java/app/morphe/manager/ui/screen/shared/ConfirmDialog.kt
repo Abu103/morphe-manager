@@ -52,6 +52,7 @@ fun DialogHostScope.ConfirmDialog(
     onDismiss: () -> Unit,
     message: CharSequence? = null,
     isPrimaryDestructive: Boolean = true,
+    enabled: Boolean = true,
     secondaryText: String = stringResource(android.R.string.cancel),
     subject: (@Composable () -> Unit)? = null,
     accentColor: Color? = null,
@@ -70,6 +71,7 @@ fun DialogHostScope.ConfirmDialog(
                 primaryText = primaryText,
                 onPrimaryClick = onConfirm,
                 isPrimaryDestructive = isPrimaryDestructive,
+                primaryEnabled = enabled,
                 secondaryText = secondaryText,
                 onSecondaryClick = onDismiss
             )

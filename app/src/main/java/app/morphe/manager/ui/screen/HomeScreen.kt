@@ -64,6 +64,7 @@ fun HomeScreen(
     settingsNavigation: SettingsNavigation,
     onStartQuickPatch: (Patcher.ViewModelParams) -> Unit,
     onStartBatchPatch: (List<BatchTarget>) -> Unit,
+    onOpenPatchFinder: () -> Unit,
     homeViewModel: HomeViewModel = koinViewModel(),
     prefs: PreferencesManager = koinInject(),
     homeAppButtonPrefs: HomeAppButtonPreferences = koinInject(),
@@ -498,6 +499,7 @@ fun HomeScreen(
                         },
                         onOpenSources = { openPage(MainPage.SOURCES) },
                         onRefreshGreeting = onRefresh,
+                        onOpenPatchFinder = onOpenPatchFinder,
                         onHideMoreAppsCard = { scope.launch { prefs.showMoreAppsCard.update(false) } }
                     ),
                     greetingMessage = greetingMessage,

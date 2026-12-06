@@ -33,6 +33,7 @@ val viewModelModule = module {
     viewModelOf(::AppLinksViewModel)
     viewModelOf(::PatchedApksViewModel)
     viewModelOf(::OriginalApksViewModel)
+    viewModelOf(::PatchFinderViewModel)
     // One of its own for each screen that edits a selection, as it holds that screen's panel
     factoryOf(::SelectionPanelController)
     // Owned by the home screen, which hands them its scope, the sources its app list, and the patch

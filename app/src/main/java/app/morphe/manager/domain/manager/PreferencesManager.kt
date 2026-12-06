@@ -86,6 +86,9 @@ class PreferencesManager(
     /** Whether the apps list ends on a card leading to the community patches for more apps. */
     val showMoreAppsCard = booleanPreference("show_more_apps_card", true)
 
+    /** How the patch finder orders the installed apps it found sources for. */
+    val patchFinderSort = enumPreference("patch_finder_sort", PatchFinderSortMode.SOURCES)
+
     /** The games stay reachable from the settings, so the patcher screens can do without their button. */
     val showGamesButton = booleanPreference("show_games_button", true)
     val customAccentColor = stringPreference("custom_accent_color", "")

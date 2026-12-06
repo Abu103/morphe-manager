@@ -34,21 +34,31 @@ fun rememberOpenCommunityPatches(onNoticeNeeded: () -> Unit): () -> Unit {
  * Agreeing to it once is enough, see [rememberOpenCommunityPatches].
  */
 @Composable
-fun DialogHostScope.CommunityPatchesNoticeDialog(onDismiss: () -> Unit) {
+fun DialogHostScope.CommunityPatchesNoticeDialog(
+    onDismiss: () -> Unit,
+    onAcknowledged: (() -> Unit)? = null
+) {
     val prefs: PreferencesManager = koinInject()
     val appScope: AppCoroutineScope = koinInject()
     val openUrl = rememberOpenUrl()
+    val primaryText = stringResource(
+        if (onAcknowledged != null) R.string.sources_dialog_community_notice_continue else R.string.open
+    )
     ConfirmDialog(
         title = stringResource(R.string.sources_dialog_community_notice_title),
         message = stringResource(R.string.sources_dialog_community_notice_message),
-        primaryText = stringResource(R.string.open),
+        primaryText = primaryText,
         isPrimaryDestructive = false,
         onDismiss = onDismiss,
         onConfirm = {
             // Written where the dialog leaving at once cannot cut it off
             appScope.launch { prefs.communityNoticeAcknowledged.update(true) }
-            onDismiss()
-            openUrl(COMMUNITY_PATCHES_URL)
+            if (onAcknowledged != null) {
+                onAcknowledged()
+            } else {
+                onDismiss()
+                openUrl(COMMUNITY_PATCHES_URL)
+            }
         }
     )
 }

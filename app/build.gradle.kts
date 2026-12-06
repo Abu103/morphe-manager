@@ -101,6 +101,7 @@ dependencies {
 
     // Unit tests
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.ktor.client.mock)
     // Compose UI under Robolectric, for behavior only a composition shows
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
