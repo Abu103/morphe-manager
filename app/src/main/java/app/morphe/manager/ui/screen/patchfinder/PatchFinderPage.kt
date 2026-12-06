@@ -884,8 +884,12 @@ private fun SourcePatchesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+        // The sheet is its own window and does not dismiss on the 3-button back press. Disable
+        // the sheet's own dismissal so the BackHandler inside the content receives the key.
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
     ) {
+        BackHandler { onDismiss() }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1121,10 +1125,6 @@ private fun SourcePatchesSheet(
             }
         }
     }
-
-    // The sheet's own predictive-back handler swallows the key without dismissing it here, so
-    // close the sheet from the screen instead. Registered last, it is the handler back asks first.
-    BackHandler { onDismiss() }
 }
 
 @Composable
