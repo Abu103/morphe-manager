@@ -72,6 +72,7 @@ class KoinGraphTest {
                 definition<HomeApps>(CoroutineScope::class),
                 definition<HomeSourceList>(CoroutineScope::class),
                 definition<HomeSources>(CoroutineScope::class),
+                definition<HomeSourceList>(CoroutineScope::class),
                 definition<PatchFlow>(CoroutineScope::class, StateFlow::class),
                 definition<PatcherViewModel>(Patcher.ViewModelParams::class),
                 definition<InstalledAppInfoViewModel>(String::class)
