@@ -5,19 +5,15 @@
 
 package app.morphe.manager.ui.screen.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import app.morphe.manager.R
 import app.morphe.manager.patcher.patch.InstalledAppPatchStatus
 import app.morphe.manager.ui.screen.shared.*
@@ -47,10 +43,12 @@ fun DialogHostScope.InstalledAppPickerDialog(
                     AppFilter.UserOnly -> list.filter { !it.isSystemApp }
                     AppFilter.SystemOnly -> list.filter { it.isSystemApp }
                     AppFilter.HasPatches -> list.filter {
-                        it.availability.status != InstalledAppPatchStatus.NONE
+                        // The patch filters start from the user apps the list does, so picking
+                        // one never brings every system app back
+                        !it.isSystemApp && it.patchStatus != InstalledAppPatchStatus.NONE
                     }
                     AppFilter.VersionSupported -> list.filter {
-                        it.availability.status == InstalledAppPatchStatus.SUPPORTED
+                        !it.isSystemApp && it.patchStatus == InstalledAppPatchStatus.SUPPORTED
                     }
                     AppFilter.All -> list
                 }
@@ -68,8 +66,8 @@ fun DialogHostScope.InstalledAppPickerDialog(
         SortModeOption(AppFilter.All, stringResource(R.string.home_category_all_apps)),
         SortModeOption(AppFilter.UserOnly, stringResource(R.string.home_installed_app_picker_filter_user)),
         SortModeOption(AppFilter.SystemOnly, stringResource(R.string.home_installed_app_picker_filter_system)),
-        SortModeOption(AppFilter.HasPatches, stringResource(R.string.installed_patch_filter_has_patches)),
-        SortModeOption(AppFilter.VersionSupported, stringResource(R.string.installed_patch_filter_version_supported))
+        SortModeOption(AppFilter.HasPatches, stringResource(R.string.home_installed_app_picker_filter_has_patches)),
+        SortModeOption(AppFilter.VersionSupported, stringResource(R.string.home_installed_app_picker_filter_version_supported))
     )
     val filterLabel = filterOptions.first { it.value == appFilter }.title
     val filterMenuOpen = remember { mutableStateOf(false) }
@@ -166,7 +164,7 @@ fun DialogHostScope.InstalledAppPickerDialog(
                             description = "${item.packageName}\nv${item.info.version}",
                             modifier = Modifier.weight(1f)
                         )
-                        PatchStatusBadge(status = item.availability.status)
+                        PatchStatusBadge(status = item.patchStatus)
                     }
                 }
             }
@@ -177,23 +175,15 @@ fun DialogHostScope.InstalledAppPickerDialog(
 /** Chip showing whether an installed app has patches from the enabled sources. */
 @Composable
 private fun PatchStatusBadge(status: InstalledAppPatchStatus) {
-    val (text, color) = when (status) {
-        InstalledAppPatchStatus.SUPPORTED -> stringResource(R.string.installed_patch_status_supported) to MaterialTheme.colorScheme.primary
-        InstalledAppPatchStatus.EXPERIMENTAL -> stringResource(R.string.installed_patch_status_experimental) to MaterialTheme.colorScheme.secondary
-        InstalledAppPatchStatus.VERSION_MISMATCH -> stringResource(R.string.installed_patch_status_version_mismatch) to MaterialTheme.colorScheme.error
-        InstalledAppPatchStatus.UNIVERSAL_ONLY -> stringResource(R.string.installed_patch_status_universal_only) to MaterialTheme.colorScheme.tertiary
-        InstalledAppPatchStatus.NONE -> stringResource(R.string.installed_patch_status_none) to MaterialTheme.colorScheme.onSurfaceVariant
+    val (text, tone) = when (status) {
+        InstalledAppPatchStatus.SUPPORTED ->
+            R.string.home_installed_app_picker_status_supported to SemanticTone.Success
+        InstalledAppPatchStatus.EXPERIMENTAL ->
+            R.string.home_installed_app_picker_status_experimental to SemanticTone.Warning
+        InstalledAppPatchStatus.VERSION_MISMATCH ->
+            R.string.home_installed_app_picker_status_version_mismatch to SemanticTone.Error
+        // Nothing to say about an app no source names
+        InstalledAppPatchStatus.NONE -> return
     }
-    Box(
-        modifier = Modifier
-            .background(color.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
+    StatusBadge(text = stringResource(text), tone = tone)
 }

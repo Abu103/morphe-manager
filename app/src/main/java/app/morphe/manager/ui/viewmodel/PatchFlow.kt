@@ -793,7 +793,7 @@ class PatchFlow(
         //   patches warn inside the app about every new experimental version from then on
         // - Experimental mode OFF → UnsupportedVersionWarningDialog
         if (support.isExperimental) {
-            val experimentalEnabledUids = prefs.bundleExperimentalVersionsEnabled.getBlocking()
+            val experimentalEnabledUids = prefs.bundleExperimentalVersionsEnabled.get()
             val isExperimentalModeEnabled = support.experimentalUids.any { uid ->
                 uid.toString() in experimentalEnabledUids
             }
