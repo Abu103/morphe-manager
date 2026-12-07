@@ -1745,12 +1745,10 @@ Do you still want to continue?"</string>
     <string name="onboarding_restart_title">Feature tour</string>
     <string name="onboarding_restart_desc">A guided tour of key features</string>
     <!-- Availability of patches for an app already installed on the device. -->
-    <string name="installed_patch_status_supported">Patches available</string>
-    <string name="installed_patch_status_experimental">Experimental patches</string>
-    <string name="installed_patch_status_version_mismatch">Different version needed</string>
-    <string name="installed_patch_status_universal_only">Universal patches only</string>
-    <string name="installed_patch_status_none">No patches</string>
+    <string name="home_installed_app_picker_status_supported">Patches available</string>
+    <string name="home_installed_app_picker_status_experimental">Experimental patches</string>
+    <string name="home_installed_app_picker_status_version_mismatch">Different version needed</string>
     <!-- Filters for the installed-app picker. Keep short enough for the filter menu. -->
-    <string name="installed_patch_filter_has_patches">Has patches</string>
-    <string name="installed_patch_filter_version_supported">Version supported</string>
+    <string name="home_installed_app_picker_filter_has_patches">Has patches</string>
+    <string name="home_installed_app_picker_filter_version_supported">Version supported</string>
 </resources>

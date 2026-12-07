@@ -257,6 +257,9 @@ class VersionSupport(bundles: List<PatchBundleInfo.Scoped>) {
     /** Patches exist for the package, only at versions other than this one. */
     val isMismatch = supporting.isEmpty() && bundles.any { it.incompatible.isNotEmpty() }
 
+    /** Whether a source names the app at all, universal patches aside. */
+    val isNamed = supporting.isNotEmpty() || isMismatch
+
     /** Whether any patch could be applied at all, the version aside. */
     val hasPatches = supporting.isNotEmpty() || isMismatch || bundles.any { it.universal.isNotEmpty() }
 
