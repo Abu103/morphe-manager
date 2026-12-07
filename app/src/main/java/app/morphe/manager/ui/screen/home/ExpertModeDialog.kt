@@ -328,6 +328,10 @@ fun DialogHostScope.ExpertModeDialog(
         allPatchesInfo.firstOrNull()?.first
     }
 
+    // The tab row the sources and the hidden-sources count share. A filter can empty the sources,
+    // which drops the row, and no tab is left to carry the count; the list shows its empty state
+    val hasSourceTabs = hasMultipleBundleLayout && displayedBundles.isNotEmpty()
+
     ListDialog(
         onDismissRequest = onDismiss,
         accentColor = appColor,
@@ -354,7 +358,7 @@ fun DialogHostScope.ExpertModeDialog(
                 search = search,
                 searchLabel = stringResource(R.string.expert_mode_search),
                 // The tabs between the sources stay put while the patches scroll
-                content = if (hasMultipleBundleLayout && displayedBundles.isNotEmpty()) {
+                content = if (hasSourceTabs) {
                     {
                         // The open tab is marked by a fill of its own rather than a line under it, and
                         // the row fades out at an end it runs past, so there is plainly more to scroll to
@@ -378,6 +382,23 @@ fun DialogHostScope.ExpertModeDialog(
                                     universalOnly = patches.all { (patch, _) -> patch.isUniversal },
                                     selected = currentIndex == index,
                                     onClick = { coroutineScope.launch { pagerState.animateScrollToPage(index) } }
+                                )
+                            }
+                            // Rides the row it counts, rather than a strip above the patches, so it
+                            // reads as one more source rather than a banner
+                            if (hiddenSourceCount > 0) {
+                                SourceTab(
+                                    source = null,
+                                    name = pluralStringResource(
+                                        R.plurals.expert_mode_hidden_sources_pill,
+                                        hiddenSourceCount,
+                                        hiddenSourceCount.toString()
+                                    ),
+                                    count = "",
+                                    universalOnly = false,
+                                    selected = false,
+                                    onClick = onShowHiddenSources,
+                                    role = Role.Button
                                 )
                             }
                         }
@@ -473,9 +494,10 @@ fun DialogHostScope.ExpertModeDialog(
         )
 
         // Above every source's patches rather than inside one: what it counts is the sources that
-        // have no page here at all
+        // have no page here at all. With several sources the same count rides the tab row instead,
+        // and only a lone source, which has no tab row, keeps it here
         val leadingRows: LazyListScope.() -> Unit = {
-            if (hiddenSourceCount > 0) {
+            if (hiddenSourceCount > 0 && !hasSourceTabs) {
                 item(key = "hidden-sources-notice") {
                     Notice(
                         text = pluralStringResource(
@@ -621,7 +643,9 @@ private fun SourceTab(
     universalOnly: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
-    accentColor: Color? = LocalAccent.current
+    accentColor: Color? = LocalAccent.current,
+    // Tab for a source, button for the hidden-sources count that rides the same row
+    role: Role = Role.Tab
 ) {
     val accent = usableAppAccent(accentColor)
     val selectedFill = accent?.copy(alpha = AccentAlpha.LEAD) ?: MaterialTheme.colorScheme.primaryContainer
@@ -653,7 +677,7 @@ private fun SourceTab(
         modifier = Modifier
             .padding(end = Defaults.SpaceSmall)
             .background(fill, Defaults.PillShape)
-            .shapedSelectable(Defaults.PillShape, selected = selected, role = Role.Tab, onClick = onClick)
+            .shapedSelectable(Defaults.PillShape, selected = selected, role = role, onClick = onClick)
             .padding(horizontal = Defaults.SpaceMedium, vertical = Defaults.SpaceSmall),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Defaults.SpaceSmall)

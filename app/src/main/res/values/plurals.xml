@@ -45,6 +45,11 @@
         <item quantity="one">%s source hidden. Tap to show</item>
         <item quantity="other">%s sources hidden. Tap to show</item>
     </plurals>
+    <!-- Same count as the notice above, worded to fit a source tab -->
+    <plurals name="expert_mode_hidden_sources_pill">
+        <item quantity="one">%s source hidden</item>
+        <item quantity="other">%s sources hidden</item>
+    </plurals>
     <plurals name="source_count">
         <item quantity="one">%s source</item>
         <item quantity="other">%s sources</item>
