@@ -135,6 +135,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot-save
           script: |
             set -euo pipefail
+            adb wait-for-device
+            for i in $(seq 1 60); do
+              [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
+              sleep 5
+            done
+            adb devices
+            adb shell getprop sys.boot_completed
             adb install -r "$RUNNER_TEMP/apks/youtube-stub.apk"
             adb install -r "$RUNNER_TEMP/apks/app.apk"
             python3 - <<'PYEOF'
@@ -144,10 +151,15 @@ jobs:
                 return subprocess.run(["adb", *args], capture_output=True, text=True).stdout
 
             def dump():
-                adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-                xml = adb("shell", "cat", "/sdcard/window.xml")
-                open("dumps/current.xml", "w").write(xml)
-                return xml
+                for _ in range(5):
+                    adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+                    xml = adb("shell", "cat", "/sdcard/window.xml")
+                    if "<hierarchy" in xml:
+                        open("dumps/current.xml", "w").write(xml)
+                        return xml
+                    time.sleep(3)
+                print("WARN: empty uiautomator dump")
+                return ""
 
             def find(xml, texts):
                 for m in re.finditer(r'<node[^>]*>', xml):
@@ -172,9 +184,15 @@ jobs:
                 return False
 
             def shot(name):
-                with open(f"screenshots/{name}.png", "wb") as f:
-                    f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
-                print("shot", name)
+                for _ in range(5):
+                    data = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+                    if data.startswith(b"\x89PNG") and len(data) > 10000:
+                        with open(f"screenshots/{name}.png", "wb") as f:
+                            f.write(data)
+                        print("shot", name, len(data))
+                        return
+                    time.sleep(3)
+                raise RuntimeError(f"screencap failed for {name}")
 
             adb("shell", "monkey", "-p", "app.morphe.manager.debug",
                 "-c", "android.intent.category.LAUNCHER", "1")
