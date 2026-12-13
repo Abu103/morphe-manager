@@ -43,10 +43,11 @@ class BlocklistRepository(
             Log.w(LOG_TAG, "Failed to refresh source blocklist", e)
             return
         }
-        val fresh = response.blocked
-            .asSequence()
-            .filter { it.provider.isNotBlank() && it.repo.isNotBlank() }
-            .associateBy { key(it.provider, it.repo) }
+        val fresh = acceptedEntries(response)
+        if (fresh == null) {
+            Log.w(LOG_TAG, "Ignoring source blocklist of unsupported version ${response.version}")
+            return
+        }
         _entries.value = fresh
         prefs.blocklistCache.update(json.encodeToString(fresh.values.toList()))
     }
@@ -66,14 +67,33 @@ class BlocklistRepository(
         }
     }
 
-    private fun key(provider: String, repo: String): String =
-        "$provider=$repo".lowercase(Locale.US)
-
     @Serializable
-    private data class BlocklistResponse(
-        val version: Int = 1,
-        val blocked: List<BlockedEntry> = emptyList(),
+    internal data class BlocklistResponse(
+        val version: Int,
+        val blocked: List<BlockedEntry>,
     )
+
+    internal companion object {
+        /** The blocklist payload version this build understands. */
+        const val CURRENT_VERSION = 1
+
+        private fun key(provider: String, repo: String): String =
+            "$provider=$repo".lowercase(Locale.US)
+
+        /**
+         * The entries [response] may replace the blocklist with, or null where its version is not
+         * [CURRENT_VERSION]. Both fields are required when decoding, so a body of any other shape
+         * fails to decode at all; an unrecognized version must not be read as an empty blocklist,
+         * which would unblock every source and persist that state to the cache.
+         */
+        internal fun acceptedEntries(response: BlocklistResponse): Map<String, BlockedEntry>? {
+            if (response.version != CURRENT_VERSION) return null
+            return response.blocked
+                .asSequence()
+                .filter { it.provider.isNotBlank() && it.repo.isNotBlank() }
+                .associateBy { key(it.provider, it.repo) }
+        }
+    }
 
     @Serializable
     data class BlockedEntry(

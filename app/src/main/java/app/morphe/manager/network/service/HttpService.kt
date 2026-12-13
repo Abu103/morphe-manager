@@ -53,7 +53,6 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -171,8 +170,7 @@ class HttpService(
     /**
      * Streams an HTTP response body into [outputStream] with optional progress callbacks.
      *
-     * Progress is throttled: fires at most once per [PROGRESS_INTERVAL_MS] ms or once per
-     * [PROGRESS_MIN_BYTES] bytes, whichever comes first, plus a final call on completion.
+     * Progress is throttled as [ProgressReporter] describes, with a final call on completion.
      *
      * Throws [HttpException] on non-2xx status (after 429 retries are exhausted).
      */
@@ -230,7 +228,7 @@ class HttpService(
         val probe = probeRangeSupport(builder, host)
         val totalSize = probe.contentLength
 
-        if (!probe.supportsRanges || totalSize == null || totalSize < MIN_MULTIPART_SIZE) {
+        suspend fun downloadSingle() {
             // The stream cannot be rewound, so each attempt reopens the file in truncating mode
             // rather than appending a second copy of the body to the partial one
             runWithRetry("downloadToFile", host, outlastsOffline = true) {
@@ -242,10 +240,25 @@ class HttpService(
                     }
                 }
             }
+        }
+
+        if (!probe.supportsRanges || totalSize == null || totalSize < MIN_MULTIPART_SIZE) {
+            downloadSingle()
             return
         }
 
-        downloadConcurrent(saveLocation, totalSize, builder, host, onProgress)
+        try {
+            downloadConcurrent(saveLocation, totalSize, builder, host, onProgress)
+        } catch (e: HttpException) {
+            // A HEAD that promised ranges the GETs do not honor: chunk requests answered with the
+            // whole body (200) or refused as unsatisfiable against the advertised length (416).
+            // The ranged attempt cannot succeed against such a host, so fetch it in one piece
+            // instead of failing every retry.
+            if (e.status != HttpStatusCode.OK && e.status != HttpStatusCode.RequestedRangeNotSatisfiable) {
+                throw e
+            }
+            downloadSingle()
+        }
     }
 
     /**
@@ -288,23 +301,7 @@ class HttpService(
             StandardOpenOption.WRITE,
             StandardOpenOption.READ
         ).use { fileChannel ->
-            val totalRead = AtomicLong(0L)
-            val lastReportedBytes = AtomicLong(0L)
-            val lastReportedAt = AtomicLong(0L)
-
-            fun reportProgress(force: Boolean = false) {
-                if (onProgress == null) return
-                val now = System.currentTimeMillis()
-                val current = totalRead.get()
-                val byteDelta = abs(current - lastReportedBytes.get())
-                val timeDelta = now - lastReportedAt.get()
-                if (!force && (byteDelta < PROGRESS_MIN_BYTES || timeDelta < PROGRESS_INTERVAL_MS)) return
-                val prevTime = lastReportedAt.get()
-                if (lastReportedAt.compareAndSet(prevTime, now)) {
-                    lastReportedBytes.set(current)
-                    onProgress(current, totalSize)
-                }
-            }
+            val progress = ProgressReporter(totalSize, onProgress)
 
             suspend fun download(chunk: LongRange) {
                 val end = chunk.last
@@ -355,8 +352,7 @@ class HttpService(
                                                 if (read <= 0) continue
                                                 fileChannel.write(ByteBuffer.wrap(buf, 0, read), position)
                                                 position += read
-                                                totalRead.addAndGet(read.toLong())
-                                                reportProgress()
+                                                progress.add(read)
                                             }
                                         }
                                     }
@@ -381,7 +377,7 @@ class HttpService(
                 }
             }
 
-            reportProgress(force = true)
+            progress.finish()
         }
     }
 
@@ -405,6 +401,9 @@ class HttpService(
      * Strategy:
      * 1. HEAD request → check Accept-Ranges + Content-Length headers.
      * 2. If HEAD doesn't confirm, send GET Range: bytes=0-0 and check for HTTP 206.
+     *
+     * A HEAD that promises ranges its GETs do not honor is caught when the chunks are fetched:
+     * [downloadToFile] falls back to a single stream on such an answer instead of failing.
      */
     private suspend fun probeRangeSupport(
         builder: HttpRequestBuilder.() -> Unit,
@@ -477,19 +476,7 @@ class HttpService(
         onProgress: ((bytesRead: Long, contentLength: Long?) -> Unit)? = null
     ) {
         val buf = ByteArray(DEFAULT_BUFFER_SIZE)
-        var bytesRead = 0L
-        var lastReportedBytes = 0L
-        var lastReportedAt = 0L
-
-        fun reportProgress(force: Boolean = false) {
-            if (onProgress == null) return
-            val now = System.currentTimeMillis()
-            val delta = bytesRead - lastReportedBytes
-            if (!force && (delta < PROGRESS_MIN_BYTES || now - lastReportedAt < PROGRESS_INTERVAL_MS)) return
-            lastReportedBytes = bytesRead
-            lastReportedAt = now
-            onProgress(bytesRead, contentLength)
-        }
+        val progress = ProgressReporter(contentLength, onProgress)
 
         while (!isClosedForRead) {
             val read = readAvailable(buf)
@@ -497,11 +484,41 @@ class HttpService(
             withContext(Dispatchers.IO) {
                 outputStream.write(buf, 0, read)
             }
-            bytesRead += read
-            reportProgress()
+            progress.add(read)
         }
 
-        reportProgress(force = true)
+        progress.finish()
+    }
+
+    /**
+     * Hands [onProgress] the bytes read so far once both [PROGRESS_INTERVAL_MS] and
+     * [PROGRESS_MIN_BYTES] have passed since the last call, and once more on [finish]. Safe to
+     * [add] to from several connections at once.
+     */
+    private class ProgressReporter(
+        private val total: Long?,
+        private val onProgress: ((bytesRead: Long, contentLength: Long?) -> Unit)?
+    ) {
+        private val read = AtomicLong(0L)
+        private val lastReportedBytes = AtomicLong(0L)
+        private val lastReportedAt = AtomicLong(0L)
+
+        fun add(bytes: Int) = report(read.addAndGet(bytes.toLong()), force = false)
+
+        fun finish() = report(read.get(), force = true)
+
+        private fun report(current: Long, force: Boolean) {
+            val onProgress = onProgress ?: return
+            val now = System.currentTimeMillis()
+            val previousAt = lastReportedAt.get()
+            val due = current - lastReportedBytes.get() >= PROGRESS_MIN_BYTES &&
+                    now - previousAt >= PROGRESS_INTERVAL_MS
+            // One connection reports a moment, the others skip it rather than report it again
+            if ((force || due) && lastReportedAt.compareAndSet(previousAt, now)) {
+                lastReportedBytes.set(current)
+                onProgress(current, total)
+            }
+        }
     }
 
     /**
