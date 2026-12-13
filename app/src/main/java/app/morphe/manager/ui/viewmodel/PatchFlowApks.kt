@@ -18,7 +18,12 @@ import app.morphe.manager.domain.apk.SavedApkInfo
 import app.morphe.manager.domain.apk.apkSignatureCheckable
 import app.morphe.manager.domain.repository.OriginalApkRepository
 import app.morphe.manager.domain.repository.PatchBundleRepository
+import app.morphe.manager.domain.manager.PreferencesManager
 import app.morphe.manager.patcher.patch.ApkFormFactorResolver
+import app.morphe.manager.patcher.patch.InstalledAppPatchStatus
+import app.morphe.manager.patcher.patch.VersionSupport
+import app.morphe.manager.patcher.patch.formFactorsOf
+import app.morphe.manager.patcher.patch.installedAppStatus
 import app.morphe.manager.patcher.split.SplitApkInspector
 import app.morphe.manager.patcher.split.SplitApkPreparer
 import app.morphe.manager.ui.model.SelectedApp
@@ -29,8 +34,11 @@ import app.morphe.manager.util.PM
 import app.morphe.manager.util.copyApkInto
 import app.morphe.manager.util.isSystemApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 /** An installed app entry shown in the universal-patch app picker. */
 data class InstalledAppPickerItem(
@@ -38,7 +46,9 @@ data class InstalledAppPickerItem(
     val label: String,
     val packageInfo: PackageInfo,
     val isSystemApp: Boolean,
-    val info: InstalledApkInfo
+    val info: InstalledApkInfo,
+    /** What the enabled sources offer for it, [InstalledAppPatchStatus.NONE] when none names it. */
+    val patchStatus: InstalledAppPatchStatus
 )
 
 /** Result of attempting to load a local APK file. */
@@ -80,7 +90,8 @@ class PatchFlowApks(
     private val appDataResolver: AppDataResolver,
     private val localApkSources: LocalApkSources,
     private val originalApkRepository: OriginalApkRepository,
-    private val patchBundleRepository: PatchBundleRepository
+    private val patchBundleRepository: PatchBundleRepository,
+    private val prefs: PreferencesManager
 ) {
     /**
      * Copies the file at [uri] into the run and reads it as an app. Supports both single APK and
@@ -166,29 +177,46 @@ class PatchFlowApks(
 
     /** The apps on the device that can be patched, by label, for the universal-patch picker. */
     suspend fun installedApps(): List<InstalledAppPickerItem> = withContext(Dispatchers.IO) {
+        // Sources load on a background scope; reading the store's empty first emission would call
+        // every app unpatched, so wait for it, but not past the point the picker is still useful
+        withTimeoutOrNull(3.seconds) {
+            patchBundleRepository.bundleState.first { it is PatchBundleRepository.BundleState.Ready }
+        }
+        val bundles = (patchBundleRepository.bundleState.value as? PatchBundleRepository.BundleState.Ready)
+            ?.info.orEmpty()
+        val experimentalUids = prefs.bundleExperimentalVersionsEnabled.get()
+        // Only a source naming the app says anything about it; universal patches name none
+        val named = bundles.values.flatMapTo(mutableSetOf()) { it.listedApps }
         val candidates = pm.getInstalledPackages()
             .mapNotNull { pkgInfo ->
                 if (pkgInfo.packageName == app.packageName) return@mapNotNull null
-                val appInfo = pkgInfo.applicationInfo ?: return@mapNotNull null
-                val sourceDir = appInfo.sourceDir ?: return@mapNotNull null
-                if (!File(sourceDir).exists()) return@mapNotNull null
-                val version = pkgInfo.versionName?.takeUnless { it.isBlank() }
-                    ?: return@mapNotNull null
-                val label = with(pm) { pkgInfo.label() }
-                val splitPaths = appInfo.splitSourceDirs
-                    ?.filter { File(it).exists() }
-                    .orEmpty()
+                val info = InstalledApkInfo.of(pkgInfo, pm) ?: return@mapNotNull null
+                val status = if (pkgInfo.packageName !in named) {
+                    InstalledAppPatchStatus.NONE
+                } else {
+                    // Read only where a source names the app and tells builds of it apart
+                    val formFactor = ApkFormFactorResolver.installedBuild(
+                        declared = bundles.values.asSequence()
+                            .flatMap { it.patches.asSequence() }
+                            .formFactorsOf(pkgInfo.packageName),
+                        file = File(info.apkPath)
+                    )
+                    installedAppStatus(
+                        support = VersionSupport(
+                            bundles.values.map {
+                                it.forPackage(pkgInfo.packageName, info.version, info.versionCode, formFactor)
+                            }
+                        ),
+                        experimentalEnabledUids = experimentalUids
+                    )
+                }
                 InstalledAppPickerItem(
                     packageName = pkgInfo.packageName,
-                    label = label,
+                    label = with(pm) { pkgInfo.label() },
                     packageInfo = pkgInfo,
-                    isSystemApp = appInfo.isSystemApp,
-                    info = InstalledApkInfo(
-                        version = version,
-                        versionCode = pm.getVersionCode(pkgInfo),
-                        apkPath = sourceDir,
-                        splitPaths = splitPaths
-                    )
+                    isSystemApp = pkgInfo.applicationInfo?.isSystemApp == true,
+                    info = info,
+                    patchStatus = status
                 )
             }
         // A patched build is no app to patch, it is the app's own install

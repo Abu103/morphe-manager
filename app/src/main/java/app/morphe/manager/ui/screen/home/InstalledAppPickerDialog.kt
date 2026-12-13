@@ -15,12 +15,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import app.morphe.manager.R
+import app.morphe.manager.patcher.patch.InstalledAppPatchStatus
 import app.morphe.manager.ui.screen.shared.*
 import app.morphe.manager.ui.viewmodel.InstalledAppPickerItem
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.rounded.*
 
-private enum class AppFilter { All, UserOnly, SystemOnly }
+private enum class AppFilter { All, UserOnly, SystemOnly, HasPatches, VersionSupported }
 
 /**
  * Dialog that shows all installed apps for the universal-patch flow.
@@ -41,6 +42,14 @@ fun DialogHostScope.InstalledAppPickerDialog(
                 when (appFilter) {
                     AppFilter.UserOnly -> list.filter { !it.isSystemApp }
                     AppFilter.SystemOnly -> list.filter { it.isSystemApp }
+                    AppFilter.HasPatches -> list.filter {
+                        // The patch filters start from the user apps the list does, so picking
+                        // one never brings every system app back
+                        !it.isSystemApp && it.patchStatus != InstalledAppPatchStatus.NONE
+                    }
+                    AppFilter.VersionSupported -> list.filter {
+                        !it.isSystemApp && it.patchStatus == InstalledAppPatchStatus.SUPPORTED
+                    }
                     AppFilter.All -> list
                 }
             }
@@ -56,7 +65,9 @@ fun DialogHostScope.InstalledAppPickerDialog(
     val filterOptions = listOf(
         SortModeOption(AppFilter.All, stringResource(R.string.home_category_all_apps)),
         SortModeOption(AppFilter.UserOnly, stringResource(R.string.home_installed_app_picker_filter_user)),
-        SortModeOption(AppFilter.SystemOnly, stringResource(R.string.home_installed_app_picker_filter_system))
+        SortModeOption(AppFilter.SystemOnly, stringResource(R.string.home_installed_app_picker_filter_system)),
+        SortModeOption(AppFilter.HasPatches, stringResource(R.string.home_installed_app_picker_filter_has_patches)),
+        SortModeOption(AppFilter.VersionSupported, stringResource(R.string.home_installed_app_picker_filter_version_supported))
     )
     val filterLabel = filterOptions.first { it.value == appFilter }.title
     val filterMenuOpen = remember { mutableStateOf(false) }
@@ -153,9 +164,26 @@ fun DialogHostScope.InstalledAppPickerDialog(
                             description = "${item.packageName}\nv${item.info.version}",
                             modifier = Modifier.weight(1f)
                         )
+                        PatchStatusBadge(status = item.patchStatus)
                     }
                 }
             }
         }
     }
+}
+
+/** Chip showing whether an installed app has patches from the enabled sources. */
+@Composable
+private fun PatchStatusBadge(status: InstalledAppPatchStatus) {
+    val (text, tone) = when (status) {
+        InstalledAppPatchStatus.SUPPORTED ->
+            R.string.home_installed_app_picker_status_supported to SemanticTone.Success
+        InstalledAppPatchStatus.EXPERIMENTAL ->
+            R.string.home_installed_app_picker_status_experimental to SemanticTone.Warning
+        InstalledAppPatchStatus.VERSION_MISMATCH ->
+            R.string.home_installed_app_picker_status_version_mismatch to SemanticTone.Error
+        // Nothing to say about an app no source names
+        InstalledAppPatchStatus.NONE -> return
+    }
+    StatusBadge(text = stringResource(text), tone = tone)
 }
