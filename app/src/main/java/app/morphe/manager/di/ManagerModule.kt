@@ -23,6 +23,7 @@ import app.morphe.manager.domain.installer.InstallerManager
 import app.morphe.manager.domain.installer.RootInstaller
 import app.morphe.manager.domain.installer.SessionInstaller
 import app.morphe.manager.domain.links.AppLinksManager
+import app.morphe.manager.domain.repository.CatalogAdvisoryRepository
 import app.morphe.manager.domain.manager.*
 import app.morphe.manager.domain.selection.RunPlanner
 import app.morphe.manager.domain.selection.SavedPatchConfiguration
@@ -66,6 +67,7 @@ val managerModule = module {
     singleOf(::BatchPatchCoordinator)
     singleOf(::ContentTranslator)
     singleOf(::ContentTranslation)
+    singleOf(::CatalogAdvisoryRepository)
     singleOf(::AppLinksManager)
     singleOf(::UserMessages)
     singleOf(::JvmInstallation)
