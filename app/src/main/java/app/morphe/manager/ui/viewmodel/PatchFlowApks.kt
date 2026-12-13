@@ -182,7 +182,8 @@ class PatchFlowApks(
         withTimeoutOrNull(3.seconds) {
             patchBundleRepository.bundleState.first { it is PatchBundleRepository.BundleState.Ready }
         }
-        val bundles = patchBundleRepository.bundleInfoFlow.first()
+        val bundles = (patchBundleRepository.bundleState.value as? PatchBundleRepository.BundleState.Ready)
+            ?.info.orEmpty()
         val experimentalUids = prefs.bundleExperimentalVersionsEnabled.get()
         // Only a source naming the app says anything about it; universal patches name none
         val named = bundles.values.flatMapTo(mutableSetOf()) { it.listedApps }
