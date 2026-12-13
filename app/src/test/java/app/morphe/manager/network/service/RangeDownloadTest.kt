@@ -157,6 +157,29 @@ class RangeDownloadTest {
     }
 
     @Test
+    fun `a host whose HEAD promises ranges its GET ignores is downloaded in one piece`() = runBlocking {
+        server.createContext("/patches.mpp") { exchange ->
+            exchange.responseHeaders.add("Accept-Ranges", "bytes")
+            if (exchange.requestMethod == "HEAD") {
+                exchange.responseHeaders.add("Content-Length", payload.size.toString())
+                exchange.sendResponseHeaders(200, -1)
+                exchange.close()
+                return@createContext
+            }
+            // The GET answers the whole body whatever Range was asked for, so no chunk can be
+            // served and the download must fall back to a single stream
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        server.start()
+        val url = "http://127.0.0.1:${server.address.port}/patches.mpp"
+
+        download(url)
+
+        assertContentEquals(payload, target.readBytes())
+    }
+
+    @Test
     fun `a part served from another offset fails the download`() {
         val url = serve { start, end -> 0..end - start }
 

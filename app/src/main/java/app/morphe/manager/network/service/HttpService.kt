@@ -228,7 +228,7 @@ class HttpService(
         val probe = probeRangeSupport(builder, host)
         val totalSize = probe.contentLength
 
-        if (!probe.supportsRanges || totalSize == null || totalSize < MIN_MULTIPART_SIZE) {
+        suspend fun downloadSingle() {
             // The stream cannot be rewound, so each attempt reopens the file in truncating mode
             // rather than appending a second copy of the body to the partial one
             runWithRetry("downloadToFile", host, outlastsOffline = true) {
@@ -240,10 +240,25 @@ class HttpService(
                     }
                 }
             }
+        }
+
+        if (!probe.supportsRanges || totalSize == null || totalSize < MIN_MULTIPART_SIZE) {
+            downloadSingle()
             return
         }
 
-        downloadConcurrent(saveLocation, totalSize, builder, host, onProgress)
+        try {
+            downloadConcurrent(saveLocation, totalSize, builder, host, onProgress)
+        } catch (e: HttpException) {
+            // A HEAD that promised ranges the GETs do not honor: chunk requests answered with the
+            // whole body (200) or refused as unsatisfiable against the advertised length (416).
+            // The ranged attempt cannot succeed against such a host, so fetch it in one piece
+            // instead of failing every retry.
+            if (e.status != HttpStatusCode.OK && e.status != HttpStatusCode.RequestedRangeNotSatisfiable) {
+                throw e
+            }
+            downloadSingle()
+        }
     }
 
     /**
@@ -386,6 +401,9 @@ class HttpService(
      * Strategy:
      * 1. HEAD request → check Accept-Ranges + Content-Length headers.
      * 2. If HEAD doesn't confirm, send GET Range: bytes=0-0 and check for HTTP 206.
+     *
+     * A HEAD that promises ranges its GETs do not honor is caught when the chunks are fetched:
+     * [downloadToFile] falls back to a single stream on such an answer instead of failing.
      */
     private suspend fun probeRangeSupport(
         builder: HttpRequestBuilder.() -> Unit,
