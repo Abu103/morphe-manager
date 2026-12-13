@@ -104,7 +104,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
               package="com.google.android.youtube"
-              android:versionCode="1547"
+              android:versionCode="2000000000"
               android:versionName="19.47.53">
               <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
               <application android:label="YouTube" />
@@ -142,6 +142,9 @@ jobs:
             done
             adb devices
             adb shell getprop sys.boot_completed
+            # The google_apis image ships real YouTube preinstalled with a different signer;
+            # remove it for this user so the stub (higher versionCode, debug signer) can install
+            adb shell pm uninstall --user 0 com.google.android.youtube || true
             adb install -r "$RUNNER_TEMP/apks/youtube-stub.apk"
             adb install -r "$RUNNER_TEMP/apks/app.apk"
             python3 - <<'PYEOF'
