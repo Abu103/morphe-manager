@@ -1,0 +1,221 @@
+name: Emulator evidence
+
+# Fork-only helper (never merge upstream): builds the debug APK of each matrix
+# ref, installs it on a clean emulator with a stub YouTube APK, drives the
+# installed-app picker by UI-hierarchy taps, and uploads screenshots.
+# Matrix runs "before" (upstream dev) and "after" (feature branch) in parallel.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  avd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: AVD cache
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
+          key: avd-api34-google_apis-x86_64-3g-8g-manager-v1
+      - name: Create AVD and boot snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disk-size: 8G
+          force-avd-creation: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: echo "AVD snapshot generated"
+
+  shots:
+    needs: avd
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before
+            ref: 922f878a4637f8c3ac84cb8d6519f414c8b50abb
+          - label: after
+            ref: feat/installed-app-patch-availability
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Restore AVD cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
+          key: avd-api34-google_apis-x86_64-3g-8g-manager-v1
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: |
+            17
+            25
+            21
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build debug APK and stub YouTube APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          _JAVA_OPTIONS: "-Djava.awt.headless=true"
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+          mkdir -p "$RUNNER_TEMP/apks" screenshots dumps
+          cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/app.apk"
+          cat > "$RUNNER_TEMP/AndroidManifest.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.google.android.youtube"
+              android:versionCode="1547"
+              android:versionName="19.47.53">
+              <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+              <application android:label="YouTube" />
+          </manifest>
+          EOF
+          ANDROID_JAR=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$AAPT" package -f -M "$RUNNER_TEMP/AndroidManifest.xml" -F "$RUNNER_TEMP/youtube-unsigned.apk" -I "$ANDROID_JAR"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+            --out "$RUNNER_TEMP/apks/youtube-stub.apk" "$RUNNER_TEMP/youtube-unsigned.apk"
+          ls -la "$RUNNER_TEMP/apks"
+
+      - name: Run emulator and capture
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disk-size: 8G
+          force-avd-creation: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot-save
+          script: |
+            set -euo pipefail
+            adb install -r "$RUNNER_TEMP/apks/youtube-stub.apk"
+            adb install -r "$RUNNER_TEMP/apks/app.apk"
+            python3 - <<'PYEOF'
+            import re, subprocess, time
+
+            def adb(*args):
+                return subprocess.run(["adb", *args], capture_output=True, text=True).stdout
+
+            def dump():
+                adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+                xml = adb("shell", "cat", "/sdcard/window.xml")
+                open("dumps/current.xml", "w").write(xml)
+                return xml
+
+            def find(xml, texts):
+                for m in re.finditer(r'<node[^>]*>', xml):
+                    node = m.group(0)
+                    hay = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', node))
+                    if any(t.lower() in hay.lower() for t in texts):
+                        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+                        if b:
+                            x1, y1, x2, y2 = map(int, b.groups())
+                            return (x1 + x2) // 2, (y1 + y2) // 2
+                return None
+
+            def tap_text(texts, tries=8, wait=2):
+                for _ in range(tries):
+                    hit = find(dump(), texts)
+                    if hit:
+                        adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+                        time.sleep(wait)
+                        return True
+                    time.sleep(wait)
+                print("NOT FOUND:", texts)
+                return False
+
+            def shot(name):
+                with open(f"screenshots/{name}.png", "wb") as f:
+                    f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+                print("shot", name)
+
+            adb("shell", "monkey", "-p", "app.morphe.manager.debug",
+                "-c", "android.intent.category.LAUNCHER", "1")
+            time.sleep(8)
+            for _ in range(3):
+                tap_text(["continue", "get started", "skip", "don't allow"], tries=2, wait=2)
+            tap_text(["select other apps"], tries=10)
+            tap_text(["use installed app"], tries=6)
+            # Picker loads the installed list in the background; wait for rows
+            for _ in range(10):
+                if "youtube" in dump().lower():
+                    break
+                time.sleep(3)
+            shot("picker")
+            hit = find(dump(), ["search apps"])
+            if hit:
+                adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+                time.sleep(2)
+                adb("shell", "input", "text", "YouTube")
+                time.sleep(3)
+            dump()
+            shot("picker-youtube")
+            hit = find(dump(), ["filter"])
+            if hit:
+                adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+                time.sleep(2)
+                shot("picker-filter-menu")
+                if tap_text(["has patches"], tries=4):
+                    time.sleep(3)
+                    dump()
+                    shot("picker-has-patches")
+            print("NAV DONE")
+            PYEOF
+            ls -la screenshots dumps
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: picker-shots-${{ matrix.label }}
+          path: |
+            screenshots/
+            dumps/
+          if-no-files-found: warn
